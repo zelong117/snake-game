@@ -1,0 +1,454 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>霓虹贪吃蛇 · NEON SNAKE</title>
+<style>
+@import url('https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700;900&display=swap');
+
+* { margin: 0; padding: 0; box-sizing: border-box; }
+
+body {
+  background: radial-gradient(circle at 50% 50%, #0a0a23 0%, #000010 100%);
+  min-height: 100vh;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  font-family: 'Orbitron', monospace;
+  overflow: hidden;
+  position: relative;
+}
+
+/* 背景动态网格 */
+body::before {
+  content: '';
+  position: fixed;
+  inset: 0;
+  background-image:
+    linear-gradient(rgba(0, 255, 255, 0.04) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(0, 255, 255, 0.04) 1px, transparent 1px);
+  background-size: 40px 40px;
+  animation: gridMove 8s linear infinite;
+  pointer-events: none;
+}
+
+@keyframes gridMove {
+  0% { transform: translate(0, 0); }
+  100% { transform: translate(40px, 40px); }
+}
+
+.container {
+  text-align: center;
+  position: relative;
+  z-index: 2;
+}
+
+.title {
+  font-size: 42px;
+  font-weight: 900;
+  letter-spacing: 8px;
+  margin-bottom: 8px;
+  background: linear-gradient(90deg, #00f0ff, #ff00e5, #00f0ff);
+  background-size: 200% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+  animation: shine 3s linear infinite;
+  text-shadow: 0 0 30px rgba(0, 240, 255, 0.5);
+}
+
+@keyframes shine {
+  0% { background-position: 0% center; }
+  100% { background-position: 200% center; }
+}
+
+.hud {
+  display: flex;
+  justify-content: center;
+  gap: 40px;
+  margin-bottom: 16px;
+  font-size: 18px;
+  color: #00f0ff;
+  text-shadow: 0 0 10px rgba(0, 240, 255, 0.8);
+  letter-spacing: 2px;
+}
+
+.hud span b {
+  color: #fff;
+  font-weight: 700;
+  margin-left: 8px;
+}
+
+.wrap {
+  position: relative;
+  display: inline-block;
+  padding: 4px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, #00f0ff, #ff00e5, #ffea00, #00f0ff);
+  background-size: 300% 300%;
+  animation: borderGlow 4s ease infinite;
+  box-shadow:
+    0 0 40px rgba(0, 240, 255, 0.4),
+    0 0 80px rgba(255, 0, 229, 0.2);
+}
+
+@keyframes borderGlow {
+  0%, 100% { background-position: 0% 50%; }
+  50% { background-position: 100% 50%; }
+}
+
+canvas {
+  display: block;
+  background: #050518;
+  border-radius: 8px;
+}
+
+.overlay {
+  position: absolute;
+  inset: 4px;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  align-items: center;
+  background: rgba(5, 5, 24, 0.88);
+  border-radius: 8px;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.3s;
+}
+
+.overlay.show { opacity: 1; pointer-events: auto; }
+
+.overlay h2 {
+  font-size: 48px;
+  font-weight: 900;
+  letter-spacing: 4px;
+  color: #ff00e5;
+  text-shadow: 0 0 30px rgba(255, 0, 229, 0.9);
+  margin-bottom: 12px;
+}
+
+.overlay p {
+  color: #00f0ff;
+  font-size: 16px;
+  margin-bottom: 24px;
+  letter-spacing: 2px;
+}
+
+.btn {
+  background: transparent;
+  color: #00f0ff;
+  border: 2px solid #00f0ff;
+  padding: 12px 32px;
+  font-family: 'Orbitron', monospace;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 3px;
+  cursor: pointer;
+  border-radius: 4px;
+  text-transform: uppercase;
+  transition: all 0.25s;
+  box-shadow: 0 0 20px rgba(0, 240, 255, 0.4);
+}
+
+.btn:hover {
+  background: #00f0ff;
+  color: #050518;
+  box-shadow: 0 0 40px rgba(0, 240, 255, 0.9);
+  transform: scale(1.05);
+}
+
+.controls {
+  margin-top: 18px;
+  color: #888;
+  font-size: 13px;
+  letter-spacing: 2px;
+}
+
+.controls kbd {
+  display: inline-block;
+  padding: 3px 10px;
+  margin: 0 3px;
+  background: rgba(0, 240, 255, 0.1);
+  border: 1px solid rgba(0, 240, 255, 0.4);
+  border-radius: 4px;
+  color: #00f0ff;
+  font-family: inherit;
+  box-shadow: 0 0 8px rgba(0, 240, 255, 0.3);
+}
+</style>
+</head>
+<body>
+<div class="container">
+  <div class="title">NEON SNAKE</div>
+  <div class="hud">
+    <span>SCORE <b id="score">0</b></span>
+    <span>BEST <b id="best">0</b></span>
+    <span>SPEED <b id="speed">1</b></span>
+  </div>
+  <div class="wrap">
+    <canvas id="canvas" width="440" height="440"></canvas>
+    <div class="overlay show" id="overlay">
+      <h2 id="overTitle">READY?</h2>
+      <p id="overSub">用方向键或 WASD 控制蛇移动</p>
+      <button class="btn" id="startBtn">START</button>
+    </div>
+  </div>
+  <div class="controls">
+    移动 <kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> 或 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> · 暂停 <kbd>SPACE</kbd>
+  </div>
+</div>
+<script>
+const canvas = document.getElementById('canvas');
+const ctx = canvas.getContext('2d');
+const scoreEl = document.getElementById('score');
+const bestEl = document.getElementById('best');
+const speedEl = document.getElementById('speed');
+const overlay = document.getElementById('overlay');
+const overTitle = document.getElementById('overTitle');
+const overSub = document.getElementById('overSub');
+const startBtn = document.getElementById('startBtn');
+
+const GRID = 22;
+const CELL = canvas.width / GRID;
+
+let snake, dir, nextDir, food, score, best, gameOver, paused, started;
+let particles = [];
+let pulse = 0;
+let foodPulse = 0;
+let speedLevel = 1;
+let lastTick = 0;
+let tickInterval = 130;
+
+best = parseInt(localStorage.getItem('neon_snake_best') || '0', 10);
+bestEl.textContent = best;
+
+function reset() {
+  snake = [{x: 10, y: 10}, {x: 9, y: 10}, {x: 8, y: 10}];
+  dir = {x: 1, y: 0};
+  nextDir = {x: 1, y: 0};
+  food = randomFood();
+  score = 0;
+  speedLevel = 1;
+  tickInterval = 130;
+  gameOver = false;
+  paused = false;
+  particles = [];
+  scoreEl.textContent = '0';
+  speedEl.textContent = '1';
+}
+
+function randomFood() {
+  let f;
+  do {
+    f = {
+      x: Math.floor(Math.random() * GRID),
+      y: Math.floor(Math.random() * GRID)
+    };
+  } while (snake.some(s => s.x === f.x && s.y === f.y));
+  return f;
+}
+
+function spawnParticles(x, y, color, count = 18) {
+  for (let i = 0; i < count; i++) {
+    const a = Math.random() * Math.PI * 2;
+    const sp = Math.random() * 3 + 1;
+    particles.push({
+      x: x * CELL + CELL / 2,
+      y: y * CELL + CELL / 2,
+      vx: Math.cos(a) * sp,
+      vy: Math.sin(a) * sp,
+      life: 1,
+      color
+    });
+  }
+}
+
+function update() {
+  if (gameOver || paused || !started) return;
+  dir = nextDir;
+
+  const head = {x: snake[0].x + dir.x, y: snake[0].y + dir.y};
+
+  if (head.x < 0 || head.x >= GRID || head.y < 0 || head.y >= GRID ||
+      snake.some(s => s.x === head.x && s.y === head.y)) {
+    endGame();
+    return;
+  }
+
+  snake.unshift(head);
+
+  if (head.x === food.x && head.y === food.y) {
+    score += 10;
+    scoreEl.textContent = score;
+    spawnParticles(food.x, food.y, '#ffea00', 24);
+    food = randomFood();
+
+    // 加速
+    if (score % 50 === 0) {
+      speedLevel++;
+      tickInterval = Math.max(60, tickInterval - 12);
+      speedEl.textContent = speedLevel;
+    }
+  } else {
+    snake.pop();
+  }
+}
+
+function endGame() {
+  gameOver = true;
+  spawnParticles(snake[0].x, snake[0].y, '#ff00e5', 40);
+  if (score > best) {
+    best = score;
+    localStorage.setItem('neon_snake_best', best);
+    bestEl.textContent = best;
+    overTitle.textContent = 'NEW RECORD!';
+    overTitle.style.color = '#ffea00';
+    overTitle.style.textShadow = '0 0 30px rgba(255, 234, 0, 0.9)';
+  } else {
+    overTitle.textContent = 'GAME OVER';
+    overTitle.style.color = '#ff00e5';
+    overTitle.style.textShadow = '0 0 30px rgba(255, 0, 229, 0.9)';
+  }
+  overSub.textContent = `本局得分 ${score}`;
+  startBtn.textContent = 'PLAY AGAIN';
+  setTimeout(() => overlay.classList.add('show'), 600);
+}
+
+function drawRounded(x, y, w, h, r) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.arcTo(x + w, y, x + w, y + h, r);
+  ctx.arcTo(x + w, y + h, x, y + h, r);
+  ctx.arcTo(x, y + h, x, y, r);
+  ctx.arcTo(x, y, x + w, y, r);
+  ctx.closePath();
+}
+
+function draw() {
+  pulse += 0.05;
+  foodPulse += 0.1;
+
+  // 拖尾清屏
+  ctx.fillStyle = 'rgba(5, 5, 24, 0.35)';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  // 食物（发光脉动）
+  const fx = food.x * CELL + CELL / 2;
+  const fy = food.y * CELL + CELL / 2;
+  const fr = CELL / 2 - 2 + Math.sin(foodPulse) * 2;
+
+  const fGrad = ctx.createRadialGradient(fx, fy, 0, fx, fy, fr * 2);
+  fGrad.addColorStop(0, '#ffffff');
+  fGrad.addColorStop(0.4, '#ffea00');
+  fGrad.addColorStop(1, 'rgba(255, 234, 0, 0)');
+  ctx.fillStyle = fGrad;
+  ctx.beginPath();
+  ctx.arc(fx, fy, fr * 2, 0, Math.PI * 2);
+  ctx.fill();
+
+  ctx.fillStyle = '#ffea00';
+  ctx.beginPath();
+  ctx.arc(fx, fy, fr, 0, Math.PI * 2);
+  ctx.fill();
+
+  // 蛇身（彩虹渐变 + 发光）
+  snake.forEach((s, i) => {
+    const t = i / snake.length;
+    const hue = (180 + t * 180 + pulse * 20) % 360;
+    const x = s.x * CELL + 1;
+    const y = s.y * CELL + 1;
+    const sz = CELL - 2;
+
+    // 外发光
+    ctx.shadowBlur = i === 0 ? 20 : 12;
+    ctx.shadowColor = `hsl(${hue}, 100%, 60%)`;
+    ctx.fillStyle = `hsl(${hue}, 100%, ${60 - t * 20}%)`;
+    drawRounded(x, y, sz, sz, 5);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+
+    // 蛇头眼睛
+    if (i === 0) {
+      ctx.fillStyle = '#fff';
+      const ex = dir.x, ey = dir.y;
+      const cx = x + sz / 2, cy = y + sz / 2;
+      const off = sz / 4;
+      // 双眼
+      let e1x, e1y, e2x, e2y;
+      if (ex !== 0) {
+        e1x = cx + ex * off; e1y = cy - off;
+        e2x = cx + ex * off; e2y = cy + off;
+      } else {
+        e1x = cx - off; e1y = cy + ey * off;
+        e2x = cx + off; e2y = cy + ey * off;
+      }
+      ctx.beginPath();
+      ctx.arc(e1x, e1y, 2.5, 0, Math.PI * 2);
+      ctx.arc(e2x, e2y, 2.5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = '#000';
+      ctx.beginPath();
+      ctx.arc(e1x + ex, e1y + ey, 1.2, 0, Math.PI * 2);
+      ctx.arc(e2x + ex, e2y + ey, 1.2, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  });
+
+  // 粒子
+  particles = particles.filter(p => p.life > 0);
+  particles.forEach(p => {
+    p.x += p.vx;
+    p.y += p.vy;
+    p.vx *= 0.96;
+    p.vy *= 0.96;
+    p.life -= 0.025;
+    ctx.globalAlpha = p.life;
+    ctx.shadowBlur = 8;
+    ctx.shadowColor = p.color;
+    ctx.fillStyle = p.color;
+    ctx.beginPath();
+    ctx.arc(p.x, p.y, 2.5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.shadowBlur = 0;
+  });
+  ctx.globalAlpha = 1;
+}
+
+function loop(ts) {
+  if (ts - lastTick > tickInterval) {
+    update();
+    lastTick = ts;
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+
+function setDir(nx, ny) {
+  if (dir.x === -nx && dir.y === -ny) return; // 不能反向
+  nextDir = {x: nx, y: ny};
+}
+
+document.addEventListener('keydown', e => {
+  const k = e.key.toLowerCase();
+  if (k === ' ') { e.preventDefault(); if (started && !gameOver) paused = !paused; return; }
+  if (gameOver || !started) return;
+  if (k === 'arrowup' || k === 'w') setDir(0, -1);
+  else if (k === 'arrowdown' || k === 's') setDir(0, 1);
+  else if (k === 'arrowleft' || k === 'a') setDir(-1, 0);
+  else if (k === 'arrowright' || k === 'd') setDir(1, 0);
+});
+
+startBtn.addEventListener('click', () => {
+  reset();
+  started = true;
+  overlay.classList.remove('show');
+});
+
+reset();
+started = false;
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
